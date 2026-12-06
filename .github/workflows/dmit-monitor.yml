@@ -1,0 +1,47 @@
+name: DMIT Cloud Restock Monitor
+
+on:
+  schedule:
+    # 每 5 分钟自动检查一次（UTC 时间，全天 24 小时运行）
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      send_test_mail:
+        description: "发送一封云端测试邮件 (true/false)"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run DMIT channel monitor
+        env:
+          SMTP_HOST: smtp.qq.com
+          SMTP_PORT: "465"
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          TO_EMAIL: ${{ secrets.TO_EMAIL }}
+          SEND_TEST_MAIL: ${{ github.event.inputs.send_test_mail || 'false' }}
+        run: python monitor.py
+
+      - name: Save latest seen message ID
+        run: |
+          if [ -n "$(git status --porcelain last_seen_id.txt)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add last_seen_id.txt
+            git commit -m "chore: update last_seen_id"
+            git push
+          fi
