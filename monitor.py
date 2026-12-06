@@ -57,6 +57,24 @@ def fetch_latest_posts() -> list[tuple[int, str]]:
     return posts
 
 
+def send_ntfy(subject: str, body: str, urgent: bool = True) -> None:
+    ntfy_url = os.environ.get("NTFY_URL", "").strip()
+    if not ntfy_url:
+        return
+    if not ntfy_url.startswith("http"):
+        ntfy_url = "https://" + ntfy_url
+    headers = {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Title": "DMIT Cloud Alert",
+        "Priority": "5" if urgent else "3",
+        "Tags": "rotating_light,rocket" if urgent else "loudspeaker",
+        "Click": "https://www.dmit.io/cart.php?a=add&pid=188",
+    }
+    req = urllib.request.Request(ntfy_url, data=f"{subject}\n{body}".encode("utf-8"), headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        print(f"[ntfy推送成功] HTTP {resp.status} | {subject}")
+
+
 def send_mail(subject: str, body: str) -> None:
     smtp_host = os.environ.get("SMTP_HOST", "smtp.qq.com")
     smtp_port = int(os.environ.get("SMTP_PORT", "465"))
@@ -95,10 +113,10 @@ def main() -> None:
     print(f"[抓取成功] 共 {len(posts)} 条，最新 ID={latest_id}")
 
     if test_mode:
-        send_mail(
-            "[云端测试成功] DMIT GitHub Actions 监控已运行",
-            f"云端 24 小时监控运行正常！\n\n当前频道最新一条公告 (#{latest_id})：\n{latest_text[:400]}\n\n{QUICK_LINKS}",
-        )
+        subj = "[云端测试成功] DMIT GitHub Actions 监控已接通 ntfy + 邮件"
+        msg = f"云端 24 小时监控运行正常！\n\n当前频道最新一条公告 (#{latest_id})：\n{latest_text[:400]}\n\n{QUICK_LINKS}"
+        send_ntfy(subj, msg, urgent=True)
+        send_mail(subj, msg)
         return
 
     if dry_run:
@@ -127,6 +145,7 @@ def main() -> None:
         prefix = "🔥 [DMIT疑似补货/放货]" if is_hot else "📢 [DMIT官方新公告]"
         subject = f"{prefix} 频道新消息 #{pid}"
         body = f"DMIT 官方中文频道发布新消息（#{pid}）：\n\n{txt}\n\n---\n{QUICK_LINKS}"
+        send_ntfy(subject, body, urgent=is_hot)
         send_mail(subject, body)
 
     STATE_FILE.write_text(str(latest_id), encoding="utf-8")
